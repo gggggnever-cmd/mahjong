@@ -218,11 +218,14 @@ function announce(e, quiet = false) {
 
 // ---------------- rendering ----------------
 
-const meldHTML = (m, size = 'sm') => {
+// 暗槓 view: 'own' (my kong while playing: ends face down, middle shown so I know what it is),
+// 'hidden' (someone else's while playing: all four face down), 'reveal' (hand over: all face up).
+const meldHTML = (m, size = 'sm', view = 'own') => {
   if (m.type === 'chow') return `<span class="meld">${[0, 1, 2].map((k) => tileHTML(m.tile + k, { cls: size })).join('')}</span>`;
   const n = m.type === 'kong' ? 4 : 3;
-  return `<span class="meld">${Array.from({ length: n }, (_, k) =>
-    tileHTML(m.tile, { cls: size, back: m.concealed && (k === 0 || k === 3) })).join('')}</span>`;
+  const back = (k) => m.concealed && (view === 'hidden' || (view === 'own' && (k === 0 || k === 3)));
+  return `<span class="meld${m.concealed ? ' ak' : ''}">${Array.from({ length: n }, (_, k) =>
+    tileHTML(m.tile, { cls: size, back: back(k) })).join('')}</span>`;
 };
 
 const flowersHTML = (fl, size = 'xs') => fl.map((t) => tileHTML(t, { cls: size, label: tileName(t) })).join('');
@@ -370,7 +373,7 @@ function render() {
         ? `<div class="backs">${p.hand.map(() => tileHTML(0, { cls: 'xs', back: true })).join('')}</div>`
         : `<div class="count">🀫 ${p.hand.length}</div>`;
     el.innerHTML = `${plateHTML(seat)}<div class="sub">${balHTML(liveBalance(seat), seat)}${seat === 2 ? '' : hidden}</div>${tableMoneyHTML(seat)}${seat === 2 ? hidden : ''}` +
-      `<div class="melds">${p.melds.map((m) => meldHTML(m, 'xs')).join('')}</div>` +
+      `<div class="melds">${p.melds.map((m) => meldHTML(m, 'xs', over ? 'reveal' : 'hidden')).join('')}</div>` +
       `<div class="flowers">${flowersHTML(p.flowers)}</div>`;
   }
 
@@ -630,6 +633,7 @@ function showHelp() {
     • 最右邊隔開嗰隻係啱啱摸到嘅牌。<br>
     • 有人打出你用得著嘅牌，就會出現 <b>食糊 / 槓 / 碰 / 上 / 過</b> 掣。淨係可以上上家嘅牌。<br>
     • 花牌會自動補花。<br>
+    • <b>暗槓</b>：其他人嘅暗槓四隻全部蓋住，唔知係咩牌，一局完先至反開；你自己嘅暗槓你睇得到中間兩隻。<br>
     • <b>叫糊</b>：未上過、碰過（槓咗都得），打出某隻牌之後又聽牌嘅話，下面會出現綠色「聽牌」掣：撳一下，再撳兩下一隻有 ● 嘅牌，就打出兼叫糊。叫咗糊之後唔可以換牌，摸乜打乜，直至食糊；食咗另加「聽牌」番數。<br>
     • <b>拉莊</b>：輸咗嘅錢先擺喺枱面，唔使即刻俾。下一局你贏返收你錢嗰個（佢出銃俾你或者你自摸），枱面只係俾一半；佢再食你（你出銃或者佢自摸），枱面加一半再加新輸嘅錢，繼續擺；連輸 3、6、9 鋪可以揀埋單；收你錢嗰個繼續食糊（食邊個都好），你嗰份就繼續擺喺枱面唔使俾；第二家食糊就要全數俾清；流局就繼續留喺枱面。<br>
     • <b>即時收錢</b>：暗槓、湊齊一套四隻花（花槓）、一局完嗰陣手上有同一門 1 到 9（青龍，流局都計），其他三家每家即刻俾錢；四家連續打同一隻牌（追），第一個打嘅人賠每家。銀碼喺 ⚙️ 設定度改。<br>
@@ -666,7 +670,7 @@ function handRowHTML(seat, winTile) {
     const i = hand.lastIndexOf(winTile);
     if (i !== -1) hand.splice(i, 1);
   }
-  return `<div class="row">${p.melds.map((m) => meldHTML(m)).join('<span class="gap"></span>')}` +
+  return `<div class="row">${p.melds.map((m) => meldHTML(m, 'sm', 'reveal')).join('<span class="gap"></span>')}` +
     `${p.melds.length ? '<span class="gap"></span>' : ''}${hand.map((t) => tileHTML(t)).join('')}` +
     `${winTile !== null && winTile !== undefined ? `<span class="gap"></span>${tileHTML(winTile, { cls: 'last' })}` : ''}</div>` +
     (p.flowers.length ? `<div class="row">${flowersHTML(p.flowers, 'sm')}</div>` : '');

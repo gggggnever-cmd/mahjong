@@ -12,15 +12,16 @@ export const LEVELS = ['easy', 'normal', 'hard'];
 export const TUNE = { readyGate: 0.5, calm: 2, ready: 40, oneAway: 200, far: 1200 };
 
 // Copies of each kind this seat cannot see (wall + other hands).
-function unseen(round, seat) {
+export function unseen(round, seat) {
   const c = toCounts(round.players[seat].hand);
-  for (const p of round.players) {
+  round.players.forEach((p, s) => {
     for (const t of p.discards) c[t]++;
     for (const m of p.melds) {
+      if (m.concealed && s !== seat) continue; // others' 暗槓 is face down: not seen
       if (m.type === 'chow') { c[m.tile]++; c[m.tile + 1]++; c[m.tile + 2]++; }
       else c[m.tile] += m.type === 'kong' ? 4 : 3;
     }
-  }
+  });
   return c.map((n) => Math.max(0, 4 - n));
 }
 
