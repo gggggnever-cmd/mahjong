@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f3d2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="自己友麻雀">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>自己友臺灣麻雀</title>
+<meta name="description" content="自己友臺灣麻雀：台灣十六張 — 同三個電腦對手打牌，番數同底都自己定。">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<link rel="stylesheet" href="./css/mahjong.css">
+</head>
+<body>
+<main id="app">
+  <header class="bar">
+    <div id="round-info" class="round-info"></div>
+    <div class="bar-right">
+      <button id="btn-help" class="icon-btn" aria-label="說明">❔</button>
+      <button id="btn-mute" class="icon-btn" aria-label="聲音">🔊</button>
+      <button id="btn-settings" class="icon-btn" aria-label="設定">⚙️</button>
+    </div>
+  </header>
+  <section id="table" class="table">
+    <div id="seat-2" class="seat seat-top"></div>
+    <div id="seat-3" class="seat seat-left"></div>
+    <div id="center" class="center">
+      <div class="zone zone-top"><div id="river-2" class="river"></div><div id="tray-2" class="trays"></div></div>
+      <div class="zone zone-left"><div id="tray-3" class="trays"></div><div id="river-3" class="river"></div></div>
+      <div class="mid">
+        <button id="compass" class="compass" aria-label="圈風同莊家說明"></button>
+        <div id="wall" class="wall-pill"></div>
+      </div>
+      <div class="zone zone-right"><div id="tray-1" class="trays"></div><div id="river-1" class="river"></div></div>
+      <div class="zone zone-bottom"><div id="tray-0" class="trays"></div><div id="river-0" class="river"></div></div>
+    </div>
+    <div id="seat-1" class="seat seat-right"></div>
+  </section>
+  <section id="me" class="me">
+    <div id="me-info" class="me-info"></div>
+    <div id="me-melds" class="me-melds"></div>
+    <div id="hint" class="hint"></div>
+    <div class="hand-row">
+      <div id="hand" class="hand"></div>
+      <div id="actions" class="actions"></div>
+    </div>
+  </section>
+  <div id="bubbles"></div>
+  <div id="overlay" class="overlay" hidden><div class="panel" id="panel"></div></div>
+</main>
+<script>
+// Older Android WebViews: fill two small gaps, and if the game still can't start (WebView too
+// old to run it), say how to fix it instead of leaving a blank green screen.
+if (!window.structuredClone) window.structuredClone = function (v) { return JSON.parse(JSON.stringify(v)); };
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', { configurable: true, writable: true,
+  value: function (n) { n = Math.trunc(n) || 0; if (n < 0) n += this.length; return this[n]; } });
+(function () {
+  var shown = null;
+  function check() {
+    if (window.__mahjong) { if (shown) shown.remove(); return; }
+    if (!shown) {
+      shown = document.createElement('div');
+      shown.setAttribute('style', 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;' +
+        'padding:24px;background:#0f3d2e;color:#f6efdc;font-size:18px;line-height:1.7;text-align:center');
+      shown.innerHTML = '<div><b style="font-size:22px">遊戲開唔到 😢</b><br>部機嘅網頁元件太舊。<br>' +
+        '請去 Play 商店更新<br><b>「Android System WebView」</b>同<b>「Chrome」</b>，<br>然後關咗個遊戲再開過。</div>';
+      document.body.appendChild(shown);
+    }
+    setTimeout(check, 2000);
+  }
+  setTimeout(check, 10000);
+})();
+</script>
+<script type="module" src="./src/ui/main.js"></script>
+</body>
+</html>
