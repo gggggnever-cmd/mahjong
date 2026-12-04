@@ -66,8 +66,13 @@ if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', { configur
       shown = document.createElement('div');
       shown.setAttribute('style', 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;' +
         'padding:24px;background:#0f3d2e;color:#f6efdc;font-size:18px;line-height:1.7;text-align:center');
-      shown.innerHTML = '<div><b style="font-size:22px">遊戲開唔到 😢</b><br>部機嘅網頁元件太舊。<br>' +
-        '請去 Play 商店更新<br><b>「Android System WebView」</b>同<b>「Chrome」</b>，<br>然後關咗個遊戲再開過。</div>';
+      var apple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      shown.innerHTML = '<div><b style="font-size:22px">遊戲開唔到 😢</b><br>' + (apple
+        ? '部 iPhone / iPad 嘅系統太舊（要 iOS 14 或以上）。<br>請去<b>「設定 → 一般 → 軟件更新」</b>更新，<br>' +
+          '然後用 <b>Safari</b> 再開過。'
+        : '部機嘅網頁元件太舊。<br>請去 Play 商店更新<br><b>「Android System WebView」</b>同<b>「Chrome」</b>，<br>' +
+          '然後關咗個遊戲再開過。') + '</div>';
       document.body.appendChild(shown);
     }
     setTimeout(check, 2000);
