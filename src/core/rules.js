@@ -91,7 +91,7 @@ export const HOUSE_TAI = {
   ...STANDARD_TAI,
   // 整副牌型
   pingHu: 5, concealedPingSelfDraw: 12, allPungs: 30, halfFlush: 30, fullFlush: 70, allHonors: 100,
-  allGreen: 0, nineGates: 0, allTermHonors: 0, allTerminals: 0, outsideHand: 30, allSimples: 20,
+  allGreen: 0, nineGates: 0, allTermHonors: 0, allTerminals: 0, outsideHand: 30, allSimples: 5,
   missingSuit: 5, fiveGates: 10, noHonors: 1, noFlowers: 1, noHonorsNoFlowers: 5, smallDragons: 20,
   threeWinds: 30, smallWinds: 50, bigWinds: 100, concealed3: 10, concealed4: 20, concealed5: 100,
   threeKongs: 0, fourKongs: 0, fiveKongs: 0, concealedDragon: 15, dragonStraight: 10, mixedStraight: 0,
