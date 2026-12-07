@@ -54,7 +54,8 @@ export class Round {
   // ---------- dealing ----------
 
   _deal() {
-    for (let k = 0; k < 16; k++) {
+    const size = this.rules.handSize ?? 16; // 16 台灣牌, 13 廣東牌
+    for (let k = 0; k < size; k++) {
       for (let i = 0; i < 4; i++) this.players[(this.dealer + i) % 4].hand.push(this.wall[this.front++]);
     }
     const d = this.players[this.dealer];
@@ -87,13 +88,47 @@ export class Round {
   // 門風 rotates with the dealer: the dealer is always 東.
   seatWind(seat) { return (seat - this.dealer + 4) % 4; }
 
-  setsNeeded(seat) { return 5 - this.players[seat].melds.length; }
+  setsNeeded(seat) { return Math.floor((this.rules.handSize ?? 16) / 3) - this.players[seat].melds.length; }
 
   canWinWith(seat, extra = null) {
     const p = this.players[seat];
     const c = toCounts(p.hand);
     if (extra !== null) c[extra]++;
     return isWinAny(c, this.setsNeeded(seat), this.rules);
+  }
+
+  // 廣東牌: a hand must also reach 起糊 (rules.minFan) to be allowed to win.
+  _fanOk(seat, { extra = null, selfDraw, flags }) {
+    if (!this.rules.minFan) return true;
+    const p = this.players[seat];
+    const score = scoreHand({
+      concealed: extra === null ? p.hand.slice() : [...p.hand, extra], melds: p.melds, winTile: extra ?? p.lastDrawn,
+      selfDraw, seatWind: this.seatWind(seat), roundWind: this.roundWind, flowers: p.flowers, flags,
+    }, this.rules);
+    return !!score && score.tai >= this.rules.minFan;
+  }
+
+  _selfFlags(seat) {
+    const p = this.players[seat];
+    const flags = { kongBloom: this.kongDraw, lastTile: !this.canDraw };
+    if (!this.claimsHappened && p.turns === 1) {
+      if (seat === this.dealer) flags.heaven = true; else flags.earth = true;
+    }
+    return flags;
+  }
+
+  _claimFlags(kind, from) {
+    if (kind === 'robKong') return { robKong: true };
+    const flags = {};
+    if (!this.canDraw) flags.lastDiscard = true;
+    if (this.lastDiscard?.afterKong) flags.kongDiscard = true;
+    if (!this.claimsHappened && this.discardCount === 1 && from === this.dealer) flags.human = true;
+    return flags;
+  }
+
+  _canSelfHu(seat) {
+    return this.players[seat].lastDrawn !== null && this.canWinWith(seat) &&
+      this._fanOk(seat, { selfDraw: true, flags: this._selfFlags(seat) });
   }
 
   // Who must decide now, and their legal options.
@@ -113,7 +148,7 @@ export class Round {
     const p = this.players[seat];
     const opts = [];
     // After 吃/碰 you must discard: 自摸 needs a tile you just drew.
-    if (p.lastDrawn !== null && this.canWinWith(seat)) opts.push({ type: 'hu' });
+    if (this._canSelfHu(seat)) opts.push({ type: 'hu' });
     const c = toCounts(p.hand);
     // 報聽: after declaring, the hand is frozen — discard whatever you draw.
     if (p.declared) {
@@ -140,10 +175,11 @@ export class Round {
     return opts;
   }
 
-  _claimOptions(seat, tile, from) {
+  _claimOptions(seat, tile, from, kind = 'claim') {
     const opts = [];
     const blocked = this.rules.passWater && this.passedHu[seat];
-    if (!blocked && this.canWinWith(seat, tile)) opts.push({ type: 'hu' });
+    if (!blocked && this.canWinWith(seat, tile) &&
+      this._fanOk(seat, { extra: tile, selfDraw: false, flags: this._claimFlags(kind, from) })) opts.push({ type: 'hu' });
     if (this.canDraw && !this.players[seat].declared) {
       const c = toCounts(this.players[seat].hand);
       if (c[tile] >= 2) opts.push({ type: 'pung' });
@@ -177,18 +213,12 @@ export class Round {
   _actTurn(seat, a) {
     const p = this.players[seat];
     if (a.type === 'hu') {
-      if (p.lastDrawn === null || !this.canWinWith(seat)) {
+      if (!this._canSelfHu(seat)) {
         if (!this.rules.falseWin) throw new Error('illegal hu (詐胡 is off)');
         return this._falseWin(seat);
       }
       const winTile = p.lastDrawn;
-      const flags = {
-        kongBloom: this.kongDraw,
-        lastTile: !this.canDraw,
-      };
-      if (!this.claimsHappened && p.turns === 1) {
-        if (seat === this.dealer) flags.heaven = true; else flags.earth = true;
-      }
+      const flags = this._selfFlags(seat);
       // 槓上開花 after a 明槓: the player who discarded the kong tile pays alone.
       if (this.kongDraw && this.kongFrom !== null && this.rules.openKongPayer) {
         return this._win([seat], { selfDraw: true, payer: this.kongFrom, winTile, flags, payAlone: true });
@@ -215,14 +245,16 @@ export class Round {
       this.kongFrom = null;
       this.discardCount++;
       this.lastDiscard = { tile: a.tile, from: seat, afterKong };
-      // 追: same tile discarded by four players in a row.
-      if (this.chain && this.chain.tile === a.tile && this.chain.next === seat) this.chain.count++;
-      else this.chain = { tile: a.tile, start: seat, count: 1 };
-      this.chain.next = next(seat);
-      if (this.chain.count === 4) {
-        this.bonuses.push({ type: 'chase', seat: this.chain.start });
-        this._emit({ type: 'chase', seat: this.chain.start, tile: a.tile });
-        this.chain = null;
+      // 追: same tile discarded by four players in a row (台灣牌 only).
+      if (this.rules.variant !== 'hk') {
+        if (this.chain && this.chain.tile === a.tile && this.chain.next === seat) this.chain.count++;
+        else this.chain = { tile: a.tile, start: seat, count: 1 };
+        this.chain.next = next(seat);
+        if (this.chain.count === 4) {
+          this.bonuses.push({ type: 'chase', seat: this.chain.start });
+          this._emit({ type: 'chase', seat: this.chain.start, tile: a.tile });
+          this.chain = null;
+        }
       }
       this._emit({ type: 'discard', seat, tile: a.tile });
       return this._openClaims(a.tile, seat, 'claim');
@@ -231,7 +263,7 @@ export class Round {
       if (p.hand.filter((t) => t === a.tile).length !== 4) throw new Error('no angang');
       p.hand = p.hand.filter((t) => t !== a.tile);
       p.melds.push({ type: 'kong', tile: a.tile, concealed: true });
-      this.bonuses.push({ type: 'angang', seat });
+      if (this.rules.variant !== 'hk') this.bonuses.push({ type: 'angang', seat });
       this.claimsHappened = true;
       this._emit({ type: 'angang', seat, tile: a.tile });
       return this._draw(seat, { fromBack: true, afterKong: true });
@@ -249,7 +281,7 @@ export class Round {
     const options = {};
     for (let s = 0; s < 4; s++) {
       if (s === from) continue;
-      let o = this._claimOptions(s, tile, from);
+      let o = this._claimOptions(s, tile, from, kind);
       if (kind === 'robKong') o = o.some((x) => x.type === 'hu') ? [{ type: 'hu' }, { type: 'pass' }] : [];
       if (o.length) options[s] = o;
     }
@@ -286,15 +318,10 @@ export class Round {
     const w = this.claimWindow;
     const order = [1, 2, 3].map((k) => (w.from + k) % 4);
     const by = (type) => order.filter((s) => w.responses[s]?.type === type);
-    const winners = by('hu');
+    let winners = by('hu');
+    if (this.rules.headBump) winners = winners.slice(0, 1); // 截糊
     if (winners.length) {
-      const flags = {};
-      if (w.kind === 'robKong') flags.robKong = true;
-      else {
-        if (!this.canDraw) flags.lastDiscard = true;
-        if (this.lastDiscard?.afterKong) flags.kongDiscard = true;
-        if (!this.claimsHappened && this.discardCount === 1 && w.from === this.dealer) flags.human = true;
-      }
+      const flags = this._claimFlags(w.kind, w.from);
       if (w.kind === 'robKong') {
         const p = this.players[w.from];
         p.hand.splice(p.hand.indexOf(w.tile), 1);
@@ -435,10 +462,24 @@ export class Round {
     this._dragonBonuses();
     this.phase = 'over';
     this.claimWindow = null;
-    this.result = { type: 'win', winners, selfDraw: special ? special === 'eightFlowers' : selfDraw && !payAlone,
+    const bao = special ? null : this._bao(seats[0], selfDraw, payer);
+    this.result = { type: 'win', winners, ...(bao !== null ? { bao } : {}), selfDraw: special ? special === 'eightFlowers' : selfDraw && !payAlone,
       payer, winTile, special: special ?? null, kongPay: payAlone, penalties: this.penalties.slice(),
       bonuses: this.bonuses.slice() };
     this._emit({ type: 'win', seats, selfDraw, payer, tile: winTile, special });
+  }
+
+  // 廣東牌 包: 九張 — shooting into a hand with 3+ exposed melds, the shooter pays all;
+  // 十二張 — whoever fed the 4th exposed meld pays all when that hand self-draws (or they shoot).
+  _bao(seat, selfDraw, payer) {
+    if (this.rules.variant !== 'hk') return null;
+    const exposed = this.players[seat].melds.filter((m) => !m.concealed);
+    const feeder = exposed.length >= 4 ? exposed[3].from ?? null : null;
+    if (selfDraw) return this.rules.bao12 && feeder !== null ? feeder : null;
+    if (payer === null || payer === undefined) return null;
+    if (this.rules.bao9 && exposed.length >= 3) return payer;
+    if (this.rules.bao12 && feeder === payer) return payer;
+    return null;
   }
 
   _falseWin(seat, reason) {

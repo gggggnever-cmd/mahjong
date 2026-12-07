@@ -2,12 +2,12 @@
 // Every file the game needs is pre-cached on install, so a Home Screen copy on iPhone/iPad
 // plays offline even if some file was never fetched yet. tests/sw-precache.test.js keeps
 // this list in step with the files on disk.
-const CACHE = 'mahjong-v2';
+const CACHE = 'mahjong-v3';
 const PRECACHE = [
   './', './index.html', './manifest.webmanifest', './icon.svg',
   './apple-touch-icon-180.png', './pwa-512.png', './pwa-maskable-512.png',
   './css/mahjong.css',
-  './src/core/ai.js', './src/core/hand.js', './src/core/match.js', './src/core/rng.js',
+  './src/core/ai.js', './src/core/hand.js', './src/core/hk.js', './src/core/match.js', './src/core/rng.js',
   './src/core/round.js', './src/core/rules.js', './src/core/scoring.js', './src/core/tiles.js',
   './src/ui/audio.js', './src/ui/main.js', './src/ui/storage.js', './src/ui/tiles.js',
   './src/ui/version.js',

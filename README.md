@@ -1,6 +1,6 @@
-# 自己友臺灣麻雀
+# 自己友麻雀
 
-台灣十六張麻雀 — 同三個電腦對手打牌。呢個係網頁版，iPhone / iPad 可以裝落主畫面當 app 用。
+廣東牌（十三張）同台灣牌（十六張）— 同三個電腦對手打牌。呢個係網頁版，iPhone / iPad 可以裝落主畫面當 app 用。
 
 **玩：** https://gggggnever-cmd.github.io/mahjong/
 

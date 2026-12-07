@@ -181,7 +181,15 @@ function isThirteen(c) {
   return false;
 }
 
+// 十三么 (廣東牌 13-tile form): one of each terminal/honor plus a second copy of one of them.
+export function isThirteen13(c) {
+  let total = 0;
+  for (let t = 0; t < KINDS; t++) total += c[t];
+  return total === 14 && ORPHANS.every((o) => c[o]) && ORPHANS.reduce((a, o) => a + c[o], 0) === 14;
+}
+
 export function specialShapes(counts, rules) {
+  if (rules?.variant === 'hk') return rules.tai?.thirteen && isThirteen13(counts) ? ['thirteen'] : [];
   const tai = rules?.tai || {};
   const out = [];
   if (tai.shiliuBuda && isShiliuBuda(counts, rules.bdMode)) out.push('shiliuBuda');
@@ -190,9 +198,10 @@ export function specialShapes(counts, rules) {
   return out;
 }
 
-// A complete hand: 5 sets + pair, or (with no melds) one of the enabled special shapes.
+// A complete hand: 5 sets + pair (廣東牌: 4), or (with no melds) one of the enabled special shapes.
 export function isWinAny(counts, sets, rules) {
-  return isWin(counts, sets) || (sets === 5 && !!rules && specialShapes(counts, rules).length > 0);
+  const full = rules?.variant === 'hk' ? 4 : 5;
+  return isWin(counts, sets) || (sets === full && !!rules && specialShapes(counts, rules).length > 0);
 }
 
 export function waitsAny(counts, sets, rules) {

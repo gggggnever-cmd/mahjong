@@ -107,7 +107,7 @@ export function settle(m, result, rules) {
   if (result.type === 'win') {
     win = payments({
       winners: result.winners.map((w) => ({ seat: w.seat, tai: w.tai })),
-      payer: result.payer, selfDraw: result.selfDraw, dealer: m.dealer, streak: m.streak,
+      payer: result.payer, selfDraw: result.selfDraw, dealer: m.dealer, streak: m.streak, bao: result.bao,
     }, rules);
     for (const seat of result.penalties ?? []) {
       addNow(payments({ falseWin: seat, dealer: m.dealer, streak: m.streak }, rules), { fine: true });

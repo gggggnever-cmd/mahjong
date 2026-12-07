@@ -4,7 +4,7 @@
 import { Round } from '../core/round.js';
 import { decide } from '../core/ai.js';
 import { newMatch, settle, roundWindOf, payOutPile, aiPaysOut, startDealerOf, dealerFromDice } from '../core/match.js';
-import { DEFAULT_RULES, TAI, TAI_NAMES, TAI_GROUPS } from '../core/rules.js';
+import { DEFAULT_RULES, TAI as TW_TAI, TAI_NAMES as TW_NAMES, TAI_GROUPS as TW_GROUPS, HK_RULES, HK_FAN, HK_NAMES, HK_GROUPS, fanValue } from '../core/rules.js';
 import { toCounts, sortTiles, WIND_NAMES, tileName } from '../core/tiles.js';
 import { waitsAny } from '../core/hand.js';
 const waits = (c, sets) => waitsAny(c, sets, round.rules); // includes 十六不搭 / 嚦咕嚦咕 / 十三么
@@ -15,6 +15,13 @@ import { sfx, setMuted } from './audio.js';
 import { APP_NAME, VERSION } from './version.js';
 
 const NAMES = ['我', '阿明', '阿珠', '阿德'];
+// Which game: 'tw' 台灣牌 (16 tiles) or 'hk' 廣東牌 (13 tiles). null = not picked yet.
+const MODE = store.loadMode();
+const HK = MODE === 'hk';
+const GAME_NAMES = { tw: '台灣牌', hk: '廣東牌' };
+const TAI = HK ? HK_FAN : TW_TAI;               // default 番 table of this game
+const TAI_NAMES = HK ? HK_NAMES : TW_NAMES;
+const TAI_GROUPS = HK ? HK_GROUPS : TW_GROUPS;
 const LEVEL_NAMES = { easy: '簡單', normal: '普通', hard: '困難' };
 const $ = (id) => document.getElementById(id);
 
@@ -33,15 +40,20 @@ let running = false;
 const taiNow = () => ({ ...TAI, ...(settings.tai || {}) }); // her edited 番 values over the defaults
 const instantNow = () => ({ ...DEFAULT_RULES.instant, ...(settings.instant || {}) });
 const INSTANT_NAMES = { angang: '暗槓', flowerSet: '花槓', chase: '追', dragon: '青龍' };
-const stakesNow = () => ({ base: settings.base, perTai: settings.perTai, falseWinTai: settings.falseWinTai, tai: taiNow(), instant: instantNow(), lazhuang: settings.lazhuang ?? true, bdMode: settings.bdMode || 'gap3' });
+const stakesNow = () => (HK
+  ? { unit: settings.unit, scale: settings.scale, payMode: settings.payMode, minFan: settings.minFan, limitFan: settings.limitFan,
+    bao9: settings.bao9, bao12: settings.bao12, tai: taiNow() }
+  : { base: settings.base, perTai: settings.perTai, falseWinTai: settings.falseWinTai, tai: taiNow(), instant: instantNow(), lazhuang: settings.lazhuang ?? true, bdMode: settings.bdMode || 'gap3' });
 // Balance shown on the table: settled ledger + this hand's 即時收錢 so far.
 const liveBalance = (seat) => match.balances[seat] +
   (round && round.phase !== 'over' ? instantPayments(round.bonuses, round.rules).delta[seat] : 0);
-const rulesFor = (stakes) => ({
-  ...DEFAULT_RULES, ...stakes,
-  tai: { ...DEFAULT_RULES.tai, ...(stakes.tai || {}) },
-  instant: { ...DEFAULT_RULES.instant, ...(stakes.instant || {}) },
-});
+const rulesFor = (stakes) => (HK
+  ? { ...HK_RULES, ...stakes, tai: { ...HK_RULES.tai, ...(stakes.tai || {}) }, instant: HK_RULES.instant }
+  : {
+    ...DEFAULT_RULES, ...stakes,
+    tai: { ...DEFAULT_RULES.tai, ...(stakes.tai || {}) },
+    instant: { ...DEFAULT_RULES.instant, ...(stakes.instant || {}) },
+  });
 const levelOf = () => round.level ?? settings.level;
 let lastOutcome = null; // { res, pay, before } of the finished hand, for 看結果
 
@@ -207,7 +219,9 @@ function announce(e, quiet = false) {
   if (e.type === 'exhausted') { bubble(0, '流局', true); return; }
   if (e.type === 'angang' || e.type === 'flowerSet' || e.type === 'chase' || e.type === 'dragon') {
     const amt = round.rules.instant?.[e.type] ?? 0;
+    if (!amt && e.type !== 'angang') return;
     sfx.claim();
+    if (!amt) { bubble(e.seat, '暗槓', true); return; }
     const txt = e.type === 'chase' ? `追！${NAMES[e.seat]} 每家賠 ${amt}` : `${INSTANT_NAMES[e.type]} +${amt * 3}`;
     if (!quiet) setTimeout(() => sfx.coins(), 150);
     bubble(e.seat, txt, e.type !== 'angang');
@@ -359,7 +373,9 @@ function render() {
   $('round-info').innerHTML =
     `<span class="chip gold">${roundLabel()}${round.streak ? `<small>連${round.streak}</small>` : ''}</span>` +
     `<span class="chip">第 ${over && lastOutcome && lastOutcome.res.type !== 'falseWin' ? match.hands : match.hands + 1} 局</span>` +
-    `<span class="chip">${round.rules.base}/${round.rules.perTai}</span>` +
+    `<span class="chip game">${GAME_NAMES[MODE]}</span>` +
+    (HK ? `<span class="chip">${round.rules.minFan}番起・$${round.rules.unit}</span>`
+      : `<span class="chip">${round.rules.base}/${round.rules.perTai}</span>`) +
     `<span class="chip lvl">${LEVEL_NAMES[levelOf()]}</span>`;
 
   for (const seat of [1, 2, 3]) {
@@ -625,6 +641,7 @@ function showCompassHelp() {
 $('btn-help').addEventListener('click', showHelp);
 
 function showHelp() {
+  if (HK) return showHelpHK();
   showPanel(`
     <h2>點樣玩</h2>
     <p><b>${APP_NAME}</b>（台灣十六張）：你坐喺下面，對手係三個電腦（右邊下家、上面對家、左邊上家）。湊夠 <b>5 副牌 + 1 對眼</b> 就食糊。</p>
@@ -689,7 +706,8 @@ function lzLines(lz) {
 
 function transferTable(list, R) {
   return '<table>' + list.map((t) => {
-    const how = t.instant ? INSTANT_NAMES[t.instant] : t.lz ? (t.lz === 'half' ? '拉莊（一半）' : '拉莊（俾清）')
+    const how = HK ? `${t.tai} 番${t.bao ? '（包）' : ''}`
+      : t.instant ? INSTANT_NAMES[t.instant] : t.lz ? (t.lz === 'half' ? '拉莊（一半）' : '拉莊（俾清）')
       : `${t.fine ? '詐糊罰 ' : ''}${R.base} + ${t.tai + t.dealerTai}番×${R.perTai}`;
     return `<tr><td>${NAMES[t.from]} → ${NAMES[t.to]}</td><td class="n">${how}</td><td class="n">${t.amount}</td></tr>`;
   }).join('') + '</table>';
@@ -734,6 +752,10 @@ function headlineHTML({ res, pay, lz }) {
   } else if (res.type === 'falseWin' && res.seat === 0) {
     L('bad', '😱 你詐糊呀！');
   }
+  if (res.type === 'win' && res.bao !== undefined) {
+    if (res.bao === 0) L('bad', `😵 你要包！${res.selfDraw ? '你供咗第四副俾佢，佢自摸全數由你俾' : '佢已經落咗九張，你出銃要全包'}`);
+    else L('', `${NAMES[res.bao]} 包晒（${res.selfDraw ? '十二張包自摸' : '九張包出銃'}），其他人唔使俾`);
+  }
   for (const e of lz?.events || []) {
     if (e.from !== 0 && e.to !== 0) continue;
     const other = n(e.from === 0 ? e.to : e.from);
@@ -766,12 +788,13 @@ function showResult({ res, pay, before, lz, win, aiPaid = [], myChoices = [] }) 
     const title = res.special === 'eightFlowers' ? '八仙過海' : res.special === 'sevenRobOne' ? '七搶一（花糊）'
       : res.kongPay ? `槓上開花（${NAMES[res.payer]} 放槓）`
       : res.selfDraw ? '自摸' : `${NAMES[res.payer]} 出銃`;
+    const baoNote = res.bao !== undefined ? `・${NAMES[res.bao]} 包` : '';
     // Header colour by how much it concerns me: green = I won, red = I dealt in,
     // orange = someone 自摸'd and I pay, soft yellow = not my business.
     const iWon = res.winners.some((w) => w.seat === 0);
     const iDealtIn = !res.selfDraw && res.payer === 0;
     const headCls = iWon ? ' good' : iDealtIn ? ' bad' : res.selfDraw ? ' pay' : ' other';
-    html += `<div class="res-head${headCls}"><h2>${res.winners.map((w) => NAMES[w.seat]).join('、')} 食糊！ <small>${title}</small></h2>` +
+    html += `<div class="res-head${headCls}"><h2>${res.winners.map((w) => NAMES[w.seat]).join('、')} 食糊！ <small>${title}${baoNote}</small></h2>` +
       `<div class="sub2">${roundLabel()}${before.streak ? ` 連${before.streak}` : ''}・莊家 ${NAMES[before.dealer]}</div></div>`;
     for (const w of res.winners) {
       // 一炮多響: only the first winner physically holds the tile.
@@ -785,19 +808,21 @@ function showResult({ res, pay, before, lz, win, aiPaid = [], myChoices = [] }) 
         html += `<tr class="grp"><td colspan="2">${g.name}</td></tr>` +
           rows.map((i) => `<tr><td>${i.name}</td><td class="n">${i.tai} 番</td></tr>`).join('');
       }
-      const dealerT = R.tai.dealer + R.tai.streak * before.streak;
+      const dealerT = HK ? 0 : R.tai.dealer + R.tai.streak * before.streak;
       const dealerNote = w.seat === before.dealer ? '（莊家，每家另加）'
         : res.selfDraw || res.payer === before.dealer ? '（莊家俾錢時另加）' : null;
       // (dealer note is informational; the payment table below is authoritative)
-      html += `<tr class="total"><td>合計</td><td class="n">${w.tai} 番</td></tr>`;
-      if (dealerNote) html += `<tr class="note"><td>＋ 莊家 ${R.tai.dealer}${before.streak ? ` 連${before.streak}` : ''} ${dealerNote}</td><td class="n">+${dealerT} 番</td></tr>`;
+      const raw = w.items.reduce((a, i) => a + i.tai, 0);
+      html += `<tr class="total"><td>合計${HK && raw > w.tai ? `（${raw} 番，爆棚）` : ''}</td><td class="n">${w.tai} 番</td></tr>`;
+      if (HK) html += `<tr class="note"><td>每份 $${R.unit} × ${fanValue(w.tai, R.scale)}（${R.scale === 'full' ? '全辣上' : '半辣上'}）</td><td class="n">$${R.unit * fanValue(w.tai, R.scale)}</td></tr>`;
+      if (!HK && dealerNote) html += `<tr class="note"><td>＋ 莊家 ${R.tai.dealer}${before.streak ? ` 連${before.streak}` : ''} ${dealerNote}</td><td class="n">+${dealerT} 番</td></tr>`;
       html += '</table>';
     }
     html += R.lazhuang && win
       ? '<h3>呢局應俾（拉莊：擺上枱面，唔即俾）</h3>' + transferTable(win.transfers, R)
       : '<h3>俾錢</h3>' + transferTable(pay.transfers.filter((t) => !t.instant), R);
   } else if (res.type === 'draw') {
-    html += `<div class="res-head draw"><h2>流局</h2><div class="sub2">${roundLabel()}・莊家 ${NAMES[before.dealer]}</div></div><p>牌摸晒，冇人食糊。莊家連莊（連${before.streak + 1}，下一局莊家另加 ${R.tai.dealer + R.tai.streak * (before.streak + 1)} 番）。${(match.piles || []).length ? '枱面上嘅錢繼續留住。' : ''}</p>`;
+    html += `<div class="res-head draw"><h2>流局</h2><div class="sub2">${roundLabel()}・莊家 ${NAMES[before.dealer]}</div></div><p>牌摸晒，冇人食糊。莊家連莊${HK ? '' : `（連${before.streak + 1}，下一局莊家另加 ${R.tai.dealer + R.tai.streak * (before.streak + 1)} 番）`}。${(match.piles || []).length ? '枱面上嘅錢繼續留住。' : ''}</p>`;
   } else {
     const why = res.reason === 'passWater' ? '過水中唔食得人哋打嘅牌（要等自己摸牌）。'
       : res.seat === 0 ? '你啲牌仲未糊㗎。' : '';
@@ -851,6 +876,7 @@ function showResult({ res, pay, before, lz, win, aiPaid = [], myChoices = [] }) 
 }
 
 function showSettings() {
+  if (HK) return showSettingsHK();
   const cur = taiNow();
   const taiRow = (k) =>
     `<label><span>${TAI_NAMES[k]}</span><input type="number" inputmode="numeric" min="0" data-tai="${k}" value="${cur[k]}"${cur[k] !== TAI[k] ? ' class="changed"' : ''}></label>`;
@@ -877,10 +903,12 @@ function showSettings() {
     ${taiRows}
     <div class="btns" style="justify-content:flex-start;margin-top:6px"><button class="btn ghost" id="f-tai-reset">番數還原預設</button><button class="btn ghost" id="f-export">匯出設定</button></div>
     <p class="note">淨係上得上家；一炮多響、搶槓都得；過水唔食得糊（輪到自己摸牌先解除）；明槓之後槓上開花計自摸（三家都要俾）；莊家永遠坐東風；流局連莊；留牌 16 隻。</p>
+    ${switchGameHTML()}
     <div class="btns">
       <button class="btn danger" id="f-reset">新遊戲</button>
       <button class="btn" id="f-save">完成</button>
     </div>`);
+  wireSwitchGame();
   $('f-save').addEventListener('click', () => {
     // Empty or invalid input keeps the previous value; amounts are whole numbers.
     const num = (id, d) => {
@@ -949,6 +977,147 @@ function showSettings() {
       store.saveMatch({ ...newMatch(), needDice: true }); // 起莊 decided by the dice after reload
       store.clearRound();
       location.reload(); // start cleanly: no half-played hand or pending decision carries over
+    });
+  });
+}
+
+// ---------------- choosing the game ----------------
+
+// Switch games: each game keeps its own settings, chips and saved hand.
+function pickGame(m) {
+  store.saveMode(m);
+  location.reload();
+}
+
+function showGamePicker(cancellable) {
+  showPanel(`
+    <h2>揀玩法</h2>
+    <p>${APP_NAME}有兩種玩法，之後喺 ⚙️ 設定度隨時可以轉。兩邊嘅籌碼、戰績同番數表各自分開保存。</p>
+    <div class="game-pick">
+      <button class="btn pick${MODE === 'hk' ? ' cur' : ''}" data-game="hk"><b>廣東牌</b><small>十三張・3 番起糊・10 番爆棚・半辣上</small></button>
+      <button class="btn pick${MODE === 'tw' ? ' cur' : ''}" data-game="tw"><b>台灣牌</b><small>十六張・底同每番・拉莊</small></button>
+    </div>
+    ${cancellable ? '<div class="btns"><button class="btn ghost" id="pick-cancel">取消</button></div>' : ''}`);
+  for (const b of document.querySelectorAll('[data-game]')) {
+    b.addEventListener('click', () => (b.dataset.game === MODE ? hidePanel() : pickGame(b.dataset.game)));
+  }
+  if (cancellable) $('pick-cancel').addEventListener('click', showSettings);
+}
+
+const switchGameHTML = () => `<h3>玩法</h3>
+  <p>而家玩緊 <b>${GAME_NAMES[MODE]}</b>。<button class="btn ghost" id="f-switch" style="margin-left:6px">轉玩${GAME_NAMES[HK ? 'tw' : 'hk']}</button></p>`;
+const wireSwitchGame = () => $('f-switch').addEventListener('click', () => showGamePicker(true));
+
+// ---------------- 廣東牌 help + settings ----------------
+
+function showHelpHK() {
+  const R = rulesFor(stakesNow());
+  const v = (n) => R.unit * fanValue(n, R.scale);
+  const fans = [];
+  for (let n = R.minFan; n <= R.limitFan; n++) fans.push(n);
+  showPanel(`
+    <h2>點樣玩</h2>
+    <p><b>${APP_NAME}・廣東牌</b>（十三張）：你坐喺下面，對手係三個電腦（右邊下家、上面對家、左邊上家）。湊夠 <b>4 副牌 + 1 對眼</b>，而且夠 <b>${R.minFan} 番</b> 就食得糊。</p>
+    <h3>操作</h3>
+    <p>• 輪到你嗰陣，<b>撳一下</b>揀牌，<b>再撳一下</b>（或者撳「打出」）就打出去。<br>
+    • 最右邊隔開嗰隻係啱啱摸到嘅牌。<br>
+    • 有人打出你用得著嘅牌，就會出現 <b>食糊 / 槓 / 碰 / 上 / 過</b> 掣。淨係可以上上家嘅牌。<br>
+    • 「食糊」／「自摸」掣淨係牌型啱<b>兼且夠番</b>先會出現（雞糊唔食得）。<br>
+    • 牌上面有 <b style="color:#b8860b">●</b> 嘅，打出去就聽牌（只係牌型，未必夠番）。<br>
+    • 花牌會自動補花。其他人嘅暗槓蓋住，一局完先反開。<br>
+    • <b>截糊</b>：幾家都食得同一隻牌，由出銃嗰個嘅下家數起，第一家食。<br>
+    • 放過食得糊嘅牌（過水）之後，要等自己摸咗牌先可以再食人哋打嘅牌。</p>
+    <h3>俾錢</h3>
+    <p>• <b>${R.payMode === 'full' ? '全銃' : '半銃'}</b>：${R.payMode === 'full' ? '出銃嗰個俾晒（4 份）' : '出銃嗰個俾 2 份，其他兩家各俾 1 份'}；<b>自摸</b>三家各俾 2 份。<br>
+    • 一份嘅錢睇番數（${R.scale === 'full' ? '全辣上' : '半辣上'}），${R.limitFan} 番爆棚：<br>
+    ${fans.map((n) => `${n} 番 $${v(n)}`).join('・')}<br>
+    ${R.bao9 ? '• <b>九張包</b>：有人已經落咗三副（九張）牌，你出銃俾佢，就由你一個人全包（4 份）。<br>' : ''}
+    ${R.bao12 ? '• <b>十二張包</b>：你打牌俾人落第四副（十二張），之後佢自摸（6 份）或者你出銃俾佢，都係你全包；其他人出銃俾佢就唔關你事。<br>' : ''}
+    • 莊家食糊或者流局就連莊（廣東牌莊家冇額外番）。番數表同錢喺 ⚙️ 設定度改。</p>
+    <p class="note">遊戲入面嘅錢同籌碼全部係假嘅，純娛樂，唔涉及真錢。牌局同設定淨係儲喺你部機入面，唔會上網，亦唔會收集任何資料；刪除遊戲就會清走晒。</p>
+    <p class="note ver">${APP_NAME}　版本 ${VERSION}</p>
+    <div class="btns"><button class="btn" id="help-ok">開始玩</button></div>`);
+  $('help-ok').addEventListener('click', () => {
+    settings = { ...settings, seenHelp: true };
+    store.saveSettings(settings);
+    hidePanel();
+  });
+}
+
+function showSettingsHK() {
+  const cur = taiNow();
+  const taiRow = (k) =>
+    `<label><span>${TAI_NAMES[k]}</span><input type="number" inputmode="numeric" min="0" data-tai="${k}" value="${cur[k]}"${cur[k] !== TAI[k] ? ' class="changed"' : ''}></label>`;
+  const taiRows = TAI_GROUPS.map((g) =>
+    `<h4 class="taigroup">${g.name}</h4><div class="taitable">${g.keys.map(taiRow).join('')}</div>`).join('');
+  const sel = (id, val, opts) => `<select id="${id}" style="width:auto">${opts.map(([v, n]) => `<option value="${v}" ${val === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  const chk = (id, on) => `<input id="${id}" type="checkbox" ${on ? 'checked' : ''} style="width:auto;transform:scale(1.4)">`;
+  const s = match.stats;
+  showPanel(`
+    <h2>設定・廣東牌 <small class="ver">版本 ${VERSION}</small></h2>
+    <div class="field"><label for="f-unit">每份幾錢</label><input id="f-unit" type="number" inputmode="numeric" min="1" value="${settings.unit}"></div>
+    <div class="field"><label for="f-min">幾多番起糊</label><input id="f-min" type="number" inputmode="numeric" min="0" value="${settings.minFan}"></div>
+    <div class="field"><label for="f-limit">幾多番爆棚</label><input id="f-limit" type="number" inputmode="numeric" min="1" value="${settings.limitFan}"></div>
+    <div class="field"><label for="f-scale">計法</label>${sel('f-scale', settings.scale, [['half', '半辣上（16、24、32、48…）'], ['full', '全辣上（每番翻一倍）']])}</div>
+    <div class="field"><label for="f-pay">出銃</label>${sel('f-pay', settings.payMode, [['half', '半銃（出銃俾雙份，其他兩家俾一份）'], ['full', '全銃（出銃嗰個俾晒）']])}</div>
+    <div class="field"><label for="f-bao9">九張包（出銃俾九張落地嘅人要全包）</label>${chk('f-bao9', settings.bao9)}</div>
+    <div class="field"><label for="f-bao12">十二張包（供第四副嘅人包自摸）</label>${chk('f-bao12', settings.bao12)}</div>
+    <div class="field"><label for="f-start">起始籌碼（每人開局有幾多錢；0 = 淨係顯示輸贏）</label><input id="f-start" type="number" inputmode="numeric" min="0" value="${startChips()}"></div>
+    <div class="field"><label for="f-level">電腦難度</label>
+      <select id="f-level">${Object.entries(LEVEL_NAMES).map(([k, n]) => `<option value="${k}" ${k === settings.level ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <p class="note">改咗嘅設定由下一局開始生效。</p>
+    <h3>戰績</h3>
+    <p>總局數 ${match.hands}　食糊 ${s.wins}（自摸 ${s.selfDraws}）　出銃 ${s.dealIns}　最大 ${s.biggestTai} 番</p>
+    <h3>番數表 <small class="note">（撳數字就改得；0 = 唔計）</small></h3>
+    ${taiRows}
+    <div class="btns" style="justify-content:flex-start;margin-top:6px"><button class="btn ghost" id="f-tai-reset">番數還原預設</button></div>
+    <p class="note">淨係上得上家；截糊；搶槓都得；過水唔食得糊（輪到自己摸牌先解除）；莊家永遠坐東風；莊家食糊或者流局連莊；冇留牌。</p>
+    ${switchGameHTML()}
+    <div class="btns">
+      <button class="btn danger" id="f-reset">新遊戲</button>
+      <button class="btn" id="f-save">完成</button>
+    </div>`);
+  wireSwitchGame();
+  const num = (id, d, min = 0) => {
+    const el = id.startsWith('[') ? document.querySelector(id) : $(id);
+    const raw = el.value.trim();
+    const v = Number(raw);
+    return raw !== '' && Number.isFinite(v) && v >= min ? Math.round(v) : d;
+  };
+  $('f-save').addEventListener('click', () => {
+    const minFan = num('f-min', settings.minFan);
+    const limitFan = Math.max(num('f-limit', settings.limitFan, 1), minFan);
+    settings = { ...settings, unit: num('f-unit', settings.unit, 1), minFan, limitFan,
+      scale: $('f-scale').value, payMode: $('f-pay').value, bao9: $('f-bao9').checked, bao12: $('f-bao12').checked,
+      level: $('f-level').value, startChips: num('f-start', startChips()) };
+    const tai = {};
+    for (const el of document.querySelectorAll('[data-tai]')) {
+      const k = el.dataset.tai;
+      const v = num(`[data-tai="${k}"]`, cur[k]);
+      if (v !== TAI[k]) tai[k] = v; // store only what differs from the defaults
+    }
+    settings.tai = tai;
+    store.saveSettings(settings);
+    hidePanel();
+    render();
+  });
+  $('f-tai-reset').addEventListener('click', () => {
+    for (const el of document.querySelectorAll('[data-tai]')) { el.value = TAI[el.dataset.tai]; el.classList.remove('changed'); }
+  });
+  $('f-reset').addEventListener('click', () => {
+    const start = num('f-start', startChips());
+    showPanel(`
+      <h2>開新遊戲？</h2>
+      <p>廣東牌由<b>東風東局</b>重新開始，${start ? `所有人返到起始籌碼 <b>$${start}</b>` : '所有人嘅輸贏歸零'}，戰績都會清除。台灣牌唔受影響。</p>
+      <p class="note">番數表同其他設定唔會變。</p>
+      <div class="btns"><button class="btn ghost" id="ng-cancel">取消</button><button class="btn danger" id="ng-go">開新遊戲</button></div>`);
+    $('ng-cancel').addEventListener('click', showSettings);
+    $('ng-go').addEventListener('click', () => {
+      settings = { ...settings, startChips: start };
+      store.saveSettings(settings);
+      store.saveMatch({ ...newMatch(), needDice: true });
+      store.clearRound();
+      location.reload();
     });
   });
 }
@@ -1033,6 +1202,7 @@ function recover(err) {
 const origRun = run;
 run = () => origRun().catch(recover);
 
+const bootGame = () => {
 const validSave = (d) => d && Array.isArray(d.players) && d.players.length === 4 && Array.isArray(d.wall) &&
   typeof d.phase === 'string' && d.phase !== 'over' && d.players.every((p) => Array.isArray(p.hand) && Array.isArray(p.melds));
 const saved = store.loadRound();
@@ -1054,6 +1224,8 @@ if (validSave(saved)) {
   startHand();
 }
 if (!settings.seenHelp && !match.needDice) showHelp();
+};
+if (MODE) bootGame(); else showGamePicker(false);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support is optional */ });
 }
@@ -1061,6 +1233,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) rend
 
 // Debug / scripted-play handle.
 window.__mahjong = {
+  mode: MODE, pickGame,
   get round() { return round; }, get match() { return match; }, settings: () => settings,
   act: (a) => humanResolve && humanResolve(a),
 };

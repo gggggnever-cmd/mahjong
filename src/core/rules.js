@@ -182,3 +182,82 @@ export const DEFAULT_RULES = {
 
 // The standard values with the original 底 30 / 每台 10 / 詐胡 3 — what the rule tests were written against.
 export const STANDARD_RULES = { ...DEFAULT_RULES, base: 30, perTai: 10, falseWin: true, openKongPayer: true, falseWinTai: 3, tai: STANDARD_TAI };
+
+// ======================= 廣東牌 (Hong Kong 13-tile) =======================
+// Common HK table: 3番起糊, 10番爆棚 (anything above counts as 10). Values the owner can
+// edit in 設定; 0 = not played. Keys reuse the Taiwanese ones where the meaning matches.
+export const HK_FAN = {
+  // 牌型
+  pingHu: 1,          // 平糊: four chows + any pair
+  allPungs: 3,        // 對對糊
+  kanKan: 8,          // 坎坎糊: four concealed pungs/kongs (replaces 對對糊)
+  halfFlush: 3,       // 混一色
+  fullFlush: 7,       // 清一色 (replaces 混一色)
+  allHonors: 10,      // 字一色 (爆棚)
+  allTermHonors: 1,   // 混么九: only 1s, 9s and honors
+  allTerminals: 10,   // 清么九 (爆棚)
+  smallDragons: 5,    // 小三元 (replaces 三元牌)
+  bigDragons: 8,      // 大三元 (replaces 三元牌)
+  smallWinds: 6,      // 小四喜 (replaces 門風/圈風)
+  bigWinds: 10,       // 大四喜 (爆棚)
+  thirteen: 10,       // 十三么 (爆棚)
+  nineGates: 10,      // 九子連環 (爆棚)
+  fourKongs: 10,      // 十八羅漢 (爆棚)
+  heaven: 10, earth: 10, human: 0, // 天糊 / 地糊 / 人糊
+  eightFlowers: 10,   // 八仙過海 (all eight flowers)
+  sevenRobOne: 0,     // 七搶一 (off by default)
+  // 散番
+  selfDraw: 1,        // 自摸
+  concealed: 1,       // 門前清: no 上/碰/明槓 (暗槓 is fine)
+  dragonPung: 1,      // 三元牌 (each 中/發/白 pung)
+  seatWind: 1,        // 門風
+  roundWind: 1,       // 圈風
+  kongBloom: 1,       // 槓上開花
+  lastTile: 1,        // 海底撈月
+  robKong: 1,         // 搶槓
+  noFlowers: 1,       // 無花
+  seatFlower: 1,      // 正花 (each)
+  flowerSet: 2,       // 一台花 (all four of one set)
+};
+
+export const HK_NAMES = {
+  ...TAI_NAMES,
+  pingHu: '平糊', concealed: '門前清', kanKan: '坎坎糊', allTermHonors: '混么九', allTerminals: '清么九',
+  nineGates: '九子連環', fourKongs: '十八羅漢', flowerSet: '一台花', sevenRobOne: '七搶一（花糊）',
+};
+
+export const HK_GROUPS = [
+  { name: '牌型', keys: ['pingHu', 'allPungs', 'kanKan', 'halfFlush', 'fullFlush', 'allHonors', 'allTermHonors', 'allTerminals',
+    'smallDragons', 'bigDragons', 'smallWinds', 'bigWinds', 'thirteen', 'nineGates', 'fourKongs',
+    'heaven', 'earth', 'human', 'eightFlowers', 'sevenRobOne'] },
+  { name: '散番', keys: ['selfDraw', 'concealed', 'dragonPung', 'seatWind', 'roundWind', 'kongBloom', 'lastTile', 'robKong',
+    'noFlowers', 'seatFlower', 'flowerSet'] },
+];
+
+// 半辣上: doubles up to 4番, then 1.5× / 2× alternately (16, 24, 32, 48, 64, 96, 128 …).
+// 全辣上: doubles every 番.
+export function fanValue(fan, scale = 'half') {
+  if (scale === 'full' || fan <= 4) return 2 ** fan;
+  const k = fan - 4;
+  return 16 * 2 ** Math.floor(k / 2) * (k % 2 ? 1.5 : 1);
+}
+
+export const HK_RULES = {
+  variant: 'hk',
+  handSize: 13,
+  minFan: 3,          // 起糊
+  limitFan: 10,       // 爆棚
+  unit: 1,            // $ per share (一份)
+  scale: 'half',      // 'half' 半辣上 | 'full' 全辣上
+  payMode: 'half',    // 'half' 半銃: shooter 2 shares, the other two 1 each | 'full' 全銃: shooter pays all 4
+  bao9: true,         // 九張: shooting into a hand with 3+ exposed melds → the shooter pays everything
+  bao12: true,        // 十二張: whoever fed the 4th exposed meld pays everything if that hand self-draws (or they shoot)
+  headBump: true,     // 截糊: only the first player after the discarder can win a discard
+  reserve: 0,         // no 留牌
+  passWater: true,
+  falseWin: false,
+  openKongPayer: false,
+  lazhuang: false,
+  instant: { angang: 0, flowerSet: 0, chase: 0, dragon: 0 },
+  tai: HK_FAN,
+};

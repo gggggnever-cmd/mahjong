@@ -453,3 +453,11 @@ body::before {
 /* App version label (設定 header, 說明 footer) */
 h2 small.ver { font-size: .55em; font-weight: 400; opacity: .6; margin-left: 6px; }
 p.ver { text-align: center; opacity: .6; }
+
+/* 揀玩法 */
+.game-pick { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 6px; }
+.game-pick .pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 14px 18px; min-height: 64px; }
+.game-pick .pick b { font-size: 1.35rem; }
+.game-pick .pick small { font-weight: 400; opacity: .9; margin-top: 2px; }
+.game-pick .pick.cur { outline: 3px solid #e7c25a; }
+.chip.game { background: rgba(231, 194, 90, .18); }

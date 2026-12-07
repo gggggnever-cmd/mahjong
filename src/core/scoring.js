@@ -6,6 +6,7 @@
 import { toCounts, isHonor, isDragon, isWind, suitOf, rankOf, windTile, seatFlowers } from './tiles.js';
 import { decompositions, waitsAny, specialShapes } from './hand.js';
 import { TAI_NAMES } from './rules.js';
+import { scoreHK, hkPayments } from './hk.js';
 
 const item = (rules, key, mult = 1) => ({ key, name: TAI_NAMES[key], tai: rules.tai[key] * mult });
 const isTermOrHonor = (t) => isHonor(t) || rankOf(t) === 1 || rankOf(t) === 9;
@@ -17,6 +18,7 @@ const GREEN = new Set([19, 20, 21, 23, 25, 32]); // 2 3 4 6 8 條 + 發
 //        special?: 'eightFlowers'|'sevenRobOne' }
 // Returns { tai, items } for the highest-scoring reading of the hand.
 export function scoreHand(ctx, rules) {
+  if (rules.variant === 'hk') return scoreHK(ctx, rules);
   if (ctx.special) {
     const items = [item(rules, ctx.special)];
     return { tai: sum(items), items };
@@ -337,6 +339,7 @@ export function instantPayments(bonuses, rules) {
 //  false: { falseWin: seat, dealer, streak }
 // Returns { delta: [4], transfers: [{from, to, amount, tai, dealerTai}] }.
 export function payments(res, rules) {
+  if (rules.variant === 'hk') return hkPayments(res, rules);
   const delta = [0, 0, 0, 0];
   const transfers = [];
   const move = (from, to, tai, dealerTai) => {
