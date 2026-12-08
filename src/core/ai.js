@@ -205,7 +205,7 @@ function fanEstimate(round, seat, counts, melds) {
   const F = round.rules.tai;
   let est = 0;
   const fl = p.flowers;
-  if (!fl.length) est += F.noFlowers || 0;
+  if (!fl.length && round.rules.flowers !== false) est += F.noFlowers || 0;
   est += (F.seatFlower || 0) * seatFlowers(round.seatWind(seat)).filter((t) => fl.includes(t)).length;
   est += (F.flowerSet || 0) * [34, 38].filter((s) => [0, 1, 2, 3].every((k) => fl.includes(s + k))).length;
   const exposed = melds.filter((m) => !m.concealed);

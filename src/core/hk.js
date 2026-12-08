@@ -42,7 +42,7 @@ export function scoreHK(ctx, rules) {
     if (f.kongBloom) a('kongBloom');
     if (f.lastTile) a('lastTile');
     if (f.robKong) a('robKong');
-    if (!ctx.flowers.length) a('noFlowers');
+    if (rules.flowers !== false && !ctx.flowers.length) a('noFlowers'); // 冇花 game: 無花 isn't a 番
     a('seatFlower', seatFlowers(ctx.seatWind).filter((t) => ctx.flowers.includes(t)).length);
     a('flowerSet', [34, 38].filter((s) => [0, 1, 2, 3].every((k) => ctx.flowers.includes(s + k))).length);
     return items;

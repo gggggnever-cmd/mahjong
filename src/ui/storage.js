@@ -10,7 +10,7 @@ const KEYSETS = {
 
 const DEFAULTS = {
   tw: { base: 5, perTai: 1, falseWinTai: 45, level: 'normal', muted: false },
-  hk: { unit: 1, scale: 'half', payMode: 'half', minFan: 3, limitFan: 10, bao9: true, bao12: true, level: 'normal', muted: false },
+  hk: { unit: 1, scale: 'half', payMode: 'half', minFan: 3, limitFan: 10, bao9: true, bao12: true, flowers: true, level: 'normal', muted: false },
 };
 export const DEFAULT_SETTINGS = DEFAULTS.tw;
 

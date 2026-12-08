@@ -42,7 +42,7 @@ const instantNow = () => ({ ...DEFAULT_RULES.instant, ...(settings.instant || {}
 const INSTANT_NAMES = { angang: '暗槓', flowerSet: '花槓', chase: '追', dragon: '青龍' };
 const stakesNow = () => (HK
   ? { unit: settings.unit, scale: settings.scale, payMode: settings.payMode, minFan: settings.minFan, limitFan: settings.limitFan,
-    bao9: settings.bao9, bao12: settings.bao12, tai: taiNow() }
+    bao9: settings.bao9, bao12: settings.bao12, flowers: settings.flowers !== false, tai: taiNow() }
   : { base: settings.base, perTai: settings.perTai, falseWinTai: settings.falseWinTai, tai: taiNow(), instant: instantNow(), lazhuang: settings.lazhuang ?? true, bdMode: settings.bdMode || 'gap3' });
 // Balance shown on the table: settled ledger + this hand's 即時收錢 so far.
 const liveBalance = (seat) => match.balances[seat] +
@@ -374,7 +374,7 @@ function render() {
     `<span class="chip gold">${roundLabel()}${round.streak ? `<small>連${round.streak}</small>` : ''}</span>` +
     `<span class="chip">第 ${over && lastOutcome && lastOutcome.res.type !== 'falseWin' ? match.hands : match.hands + 1} 局</span>` +
     `<span class="chip game">${GAME_NAMES[MODE]}</span>` +
-    (HK ? `<span class="chip">${round.rules.minFan}番起・$${round.rules.unit}</span>`
+    (HK ? `<span class="chip">${round.rules.minFan}番起・${round.rules.flowers === false ? '冇花・' : ''}$${round.rules.unit}</span>`
       : `<span class="chip">${round.rules.base}/${round.rules.perTai}</span>`) +
     `<span class="chip lvl">${LEVEL_NAMES[levelOf()]}</span>`;
 
@@ -1024,7 +1024,7 @@ function showHelpHK() {
     • 有人打出你用得著嘅牌，就會出現 <b>食糊 / 槓 / 碰 / 上 / 過</b> 掣。淨係可以上上家嘅牌。<br>
     • 「食糊」／「自摸」掣淨係牌型啱<b>兼且夠番</b>先會出現（雞糊唔食得）。<br>
     • 牌上面有 <b style="color:#b8860b">●</b> 嘅，打出去就聽牌（只係牌型，未必夠番）。<br>
-    • 花牌會自動補花。其他人嘅暗槓蓋住，一局完先反開。<br>
+    • ${R.flowers === false ? "而家玩冇花（設定度改得）。" : "花牌會自動補花（設定度可以改做冇花）。"}其他人嘅暗槓蓋住，一局完先反開。<br>
     • <b>截糊</b>：幾家都食得同一隻牌，由出銃嗰個嘅下家數起，第一家食。<br>
     • 放過食得糊嘅牌（過水）之後，要等自己摸咗牌先可以再食人哋打嘅牌。</p>
     <h3>俾錢</h3>
@@ -1058,6 +1058,7 @@ function showSettingsHK() {
     <div class="field"><label for="f-unit">每份幾錢</label><input id="f-unit" type="number" inputmode="numeric" min="1" value="${settings.unit}"></div>
     <div class="field"><label for="f-min">幾多番起糊</label><input id="f-min" type="number" inputmode="numeric" min="0" value="${settings.minFan}"></div>
     <div class="field"><label for="f-limit">幾多番爆棚</label><input id="f-limit" type="number" inputmode="numeric" min="1" value="${settings.limitFan}"></div>
+    <div class="field"><label for="f-flowers">花</label>${sel('f-flowers', settings.flowers === false ? 'off' : 'on', [['on', '有花（144 隻牌，計花番）'], ['off', '冇花（136 隻牌，唔計花，冇「無花」番）']])}</div>
     <div class="field"><label for="f-scale">計法</label>${sel('f-scale', settings.scale, [['half', '半辣上（16、24、32、48…）'], ['full', '全辣上（每番翻一倍）']])}</div>
     <div class="field"><label for="f-pay">出銃</label>${sel('f-pay', settings.payMode, [['half', '半銃（出銃俾雙份，其他兩家俾一份）'], ['full', '全銃（出銃嗰個俾晒）']])}</div>
     <div class="field"><label for="f-bao9">九張包（出銃俾九張落地嘅人要全包）</label>${chk('f-bao9', settings.bao9)}</div>
@@ -1088,7 +1089,7 @@ function showSettingsHK() {
     const minFan = num('f-min', settings.minFan);
     const limitFan = Math.max(num('f-limit', settings.limitFan, 1), minFan);
     settings = { ...settings, unit: num('f-unit', settings.unit, 1), minFan, limitFan,
-      scale: $('f-scale').value, payMode: $('f-pay').value, bao9: $('f-bao9').checked, bao12: $('f-bao12').checked,
+      scale: $('f-scale').value, payMode: $('f-pay').value, bao9: $('f-bao9').checked, bao12: $('f-bao12').checked, flowers: $('f-flowers').value === 'on',
       level: $('f-level').value, startChips: num('f-start', startChips()) };
     const tai = {};
     for (const el of document.querySelectorAll('[data-tai]')) {

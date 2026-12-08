@@ -22,7 +22,7 @@ const next = (s) => (s + 1) % 4;
 export class Round {
   constructor({ rng, wall, dealer = 0, roundWind = 0, streak = 0, rules = DEFAULT_RULES } = {}) {
     this.rules = rules;
-    this.wall = wall ? wall.slice() : shuffle(fullSet(), rng);
+    this.wall = wall ? wall.slice() : shuffle(fullSet().filter((t) => rules.flowers !== false || t < 34), rng);
     this.front = 0;
     this.back = this.wall.length;
     this.dealer = dealer;

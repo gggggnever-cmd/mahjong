@@ -247,6 +247,7 @@ export const HK_RULES = {
   handSize: 13,
   minFan: 3,          // 起糊
   limitFan: 10,       // 爆棚
+  flowers: true,      // 有花 (false = 冇花: no flower tiles, no flower 番)
   unit: 1,            // $ per share (一份)
   scale: 'half',      // 'half' 半辣上 | 'full' 全辣上
   payMode: 'half',    // 'half' 半銃: shooter 2 shares, the other two 1 each | 'full' 全銃: shooter pays all 4
